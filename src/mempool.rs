@@ -285,16 +285,11 @@ impl Mempool {
     }
 }
 
+/// Tracks total virtual size and transaction count by fee rate in sat/vB.
+///
+/// Bin 64 covers `[0, 1)` and includes transactions with fee rates below 1 sat/vB.
+/// For `i` from 1 through 64, bin `64 - i` covers `[2^(i - 1), 2^i)`.
 pub(crate) struct FeeHistogram {
-    /// bins[64-i] contains transactions' statistics inside the fee band of [2**(i-1), 2**i).
-    /// bins[64] = [0, 1)
-    /// bins[63] = [1, 2)
-    /// bins[62] = [2, 4)
-    /// bins[61] = [4, 8)
-    /// bins[60] = [8, 16)
-    /// ...
-    /// bins[1] = [2**62, 2**63)
-    /// bins[0] = [2**63, 2**64)
     vsize: [u64; FeeHistogram::BINS],
     count: [u64; FeeHistogram::BINS],
 }
@@ -322,7 +317,6 @@ impl FeeHistogram {
     }
 
     fn insert(&mut self, bin_index: usize, vsize: u64) {
-        // skip transactions with too low fee rate (<1 sat/vB)
         if let Some(bin) = self.vsize.get_mut(bin_index) {
             *bin += vsize
         }
@@ -332,7 +326,6 @@ impl FeeHistogram {
     }
 
     fn remove(&mut self, bin_index: usize, vsize: u64) {
-        // skip transactions with too low fee rate (<1 sat/vB)
         if let Some(bin) = self.vsize.get_mut(bin_index) {
             *bin = bin.checked_sub(vsize).unwrap_or_else(|| {
                 warn!("removing TX from mempool caused bin count to unexpectedly drop below zero");
