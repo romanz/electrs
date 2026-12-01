@@ -203,6 +203,9 @@ fn handle_peer_events(
 fn accept_loop(listener: TcpListener, server_tx: Sender<Event>) -> Result<()> {
     for (peer_id, conn) in listener.incoming().enumerate() {
         let stream = conn.context("failed to accept")?;
+        if let Err(e) = stream.set_nodelay(true) {
+            warn!("{}: failed to set TCP_NODELAY: {}", peer_id, e);
+        }
         let tx = server_tx.clone();
         spawn("recv_loop", move || {
             let result = recv_loop(peer_id, &stream, tx);
