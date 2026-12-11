@@ -159,7 +159,7 @@ On your client machine, run the following command (assuming Tor proxy service ru
 $ electrum --oneserver --server <your-onion-address>.onion:50001:t --proxy socks5:127.0.0.1:9050
 ```
 
-For more details, see http://docs.electrum.org/en/latest/tor.html.
+For more details, see https://docs.electrum.org/en/latest/tor.html.
 
 ### Sample Systemd Unit File
 
