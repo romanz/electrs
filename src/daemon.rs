@@ -92,14 +92,14 @@ fn jsonrpc_client(config: &Config) -> Result<jsonrpc::Client> {
     let rpc_url = format!("http://{}", config.daemon_rpc_addr);
     // Allow RPC calls to take longer before timing out.
     // See https://github.com/romanz/electrs/issues/495 for more details.
-    let builder = jsonrpc::simple_http::SimpleHttpTransport::builder()
+    let builder = jsonrpc::bitreq_http::BitreqHttpTransport::builder()
         .url(&rpc_url)?
         .timeout(config.jsonrpc_timeout);
     let builder = match config.daemon_auth.get_auth() {
-        Auth::UserPass(user, pass) => builder.auth(user, Some(pass)),
+        Auth::UserPass(user, pass) => builder.basic_auth(user, Some(pass)),
         Auth::CookieFile(path) => {
             let (user, pass) = read_cookie(&path)?;
-            builder.auth(user, Some(pass))
+            builder.basic_auth(user, Some(pass))
         }
     };
     Ok(jsonrpc::Client::with_transport(builder.build()))
