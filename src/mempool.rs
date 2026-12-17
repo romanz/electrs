@@ -71,42 +71,48 @@ impl MempoolSyncUpdate {
                 entries.len(),
                 txids_chunk.len()
             );
-            let txs = daemon.get_mempool_transactions(txids_chunk)?;
-            ensure!(
-                txids_chunk.len() == txs.len(),
-                "got {} mempools transactions, expected {}",
-                txs.len(),
-                txids_chunk.len()
-            );
-            let chunk_entries: Vec<Entry> = txids_chunk
+            // Transactions without a mempool entry would be discarded anyway.
+            let (txids, entries): (Vec<_>, Vec<_>) = txids_chunk
                 .iter()
-                .zip(entries.into_iter().zip(txs))
-                .filter_map(|(txid, (entry, tx))| {
-                    let entry = match entry {
-                        Some(entry) => entry,
-                        None => {
-                            debug!("missing mempool entry: {}", txid);
-                            return None;
-                        }
+                .copied()
+                .zip(entries)
+                .filter_map(|(txid, entry)| {
+                    if entry.is_none() {
+                        debug!("missing mempool entry: {}", txid);
+                    }
+                    entry.map(|entry| (txid, entry))
+                })
+                .unzip();
+
+            let mut entries = entries.into_iter();
+            let mut remaining = txids.as_slice();
+            while !remaining.is_empty() {
+                exit_flag.poll().context("mempool update interrupted")?;
+                let count = tx_batch_len(entries.as_slice().iter().map(|e| e.vsize));
+                let (batch, rest) = remaining.split_at(count);
+                let txs = daemon.get_mempool_transactions(batch)?;
+                ensure!(
+                    batch.len() == txs.len(),
+                    "got {} mempool transactions, expected {}",
+                    txs.len(),
+                    batch.len()
+                );
+
+                for ((txid, tx), entry) in batch.iter().zip(txs).zip(entries.by_ref()) {
+                    let Some(tx) = tx else {
+                        debug!("missing mempool tx: {}", txid);
+                        continue;
                     };
-                    let tx = match tx {
-                        Some(tx) => tx,
-                        None => {
-                            debug!("missing mempool tx: {}", txid);
-                            return None;
-                        }
-                    };
-                    Some(Entry {
+                    new_entries.push(Entry {
                         txid: *txid,
                         tx,
                         vsize: entry.vsize,
                         fee: entry.fees.base,
                         has_unconfirmed_inputs: !entry.depends.is_empty(),
-                    })
-                })
-                .collect();
-
-            new_entries.extend(chunk_entries);
+                    });
+                }
+                remaining = rest;
+            }
         }
 
         let update = MempoolSyncUpdate {
@@ -358,8 +364,55 @@ impl Serialize for FeeHistogram {
     }
 }
 
+// Witness data may occupy up to four bytes per virtual byte.
+// Each serialized byte is returned as two hexadecimal characters.
+const MAX_TX_HEX_BYTES: u64 = 4 * 1024 * 1024;
+
+fn tx_batch_len(vsizes: impl Iterator<Item = u64>) -> usize {
+    let mut remaining = MAX_TX_HEX_BYTES;
+    let mut count = 0;
+
+    for vsize in vsizes {
+        let size = vsize.saturating_mul(8);
+        if size > remaining && count > 0 {
+            break;
+        }
+        remaining = remaining.saturating_sub(size);
+        count += 1;
+    }
+    count
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn test_tx_batch_sequence() {
+        let limit = super::MAX_TX_HEX_BYTES / 8;
+        let sizes = [limit / 2, limit / 2, 1, limit + 1, 100, 200];
+        let mut remaining = sizes.as_slice();
+
+        for expected in [2, 1, 1, 2] {
+            let count = super::tx_batch_len(remaining.iter().copied());
+            assert_eq!(count, expected);
+            remaining = &remaining[count..];
+        }
+
+        assert!(remaining.is_empty());
+    }
+
+    #[test]
+    fn test_tx_batch_len() {
+        let limit = super::MAX_TX_HEX_BYTES / 8;
+
+        assert_eq!(super::tx_batch_len(std::iter::empty()), 0);
+        assert_eq!(super::tx_batch_len([100; 1000].iter().copied()), 1000);
+        assert_eq!(super::tx_batch_len([limit].iter().copied()), 1);
+        assert_eq!(super::tx_batch_len([limit, 1].iter().copied()), 1);
+        assert_eq!(super::tx_batch_len([limit / 2; 3].iter().copied()), 2);
+        assert_eq!(super::tx_batch_len([limit + 1, 100].iter().copied()), 1);
+        assert_eq!(super::tx_batch_len([u64::MAX, 100].iter().copied()), 1);
+    }
+
     use super::FeeHistogram;
     use crate::bitcoin::Amount;
     use serde_json::json;
