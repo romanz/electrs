@@ -32,7 +32,7 @@ pub(crate) struct ExitFlag {
 }
 
 impl ExitFlag {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         ExitFlag {
             flag: Arc::new(AtomicBool::new(false)),
         }
@@ -46,7 +46,7 @@ impl ExitFlag {
         }
     }
 
-    fn set(&self) {
+    pub(crate) fn set(&self) {
         self.flag.store(true, Ordering::Relaxed)
     }
 }
