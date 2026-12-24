@@ -17,12 +17,18 @@ cleanup() {
 trap cleanup SIGINT SIGTERM EXIT
 
 wait_for() {
-  CMD=$1
+  local cmd=$1 attempt result
   shift
-  TEST_ARGS=$*
-  for _ in `seq 0 9`; do
-    test "$($CMD | jq -c .)" $TEST_ARGS && break || sleep 2
+  for attempt in {1..10}; do
+    if (( attempt > 1 )); then
+      sleep 2
+    fi
+    if result=$($cmd | jq -c .) && test "$result" "$@"; then
+      return 0
+    fi
   done
+  echo "Timed out waiting for '$cmd' $* (last output: $result)" >&2
+  return 1
 }
 
 BTC="bitcoin-cli -regtest -datadir=data/bitcoin"
