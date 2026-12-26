@@ -56,6 +56,17 @@ $ du -h db/bitcoin/
 
 See [extra configuration suggestions](config.md#extra-configuration-suggestions) that you might want to consider.
 
+The first `bindex::chain` progress update counts 1001 blocks at height
+1000 because the index starts at height 0 (genesis). On a mainnet node,
+run `bitcoin-cli getblockhash 1000` and compare the full result with the
+`block=` value in that line. It starts with `00000000c9379837`.
+
+For an optional cross-check, use the
+[Chain.Love Bitcoin explorer directory](https://bitcoin.chain.love/toolbox/explorers)
+to find a mainnet explorer with `Block` under `Search Capabilities`
+and `Full History` enabled. Look up height 1000 and compare the full hash.
+No wallet address is needed.
+
 ## Electrum client
 
 If you happen to use the Electrum client from [the *beta* Debian repository](binaries.md#native-os-packages), it's pre-configured out-of-the-box already
