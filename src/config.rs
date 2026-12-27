@@ -333,6 +333,19 @@ impl Config {
         }
         builder.init();
 
+        if config.db_log_dir.is_some() {
+            warn!("db_log_dir is currently ignored by the bindex backend");
+        }
+        if config.db_parallelism != 1 {
+            warn!("db_parallelism is currently ignored by the bindex backend");
+        }
+        if config.reindex_last_blocks != 0 {
+            warn!("reindex_last_blocks is currently ignored by the bindex backend");
+        }
+        if !config.auto_reindex {
+            warn!("auto_reindex is currently ignored by the bindex backend");
+        }
+
         config
     }
 }
