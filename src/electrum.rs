@@ -22,7 +22,7 @@ use crate::{
     merkle::Proof,
     metrics::{self, Histogram, Metrics},
     signals::Signal,
-    status::ScriptHashStatus,
+    status::{LookupLimitExceeded, ScriptHashStatus},
     tracker::Tracker,
 };
 
@@ -200,7 +200,7 @@ impl Rpc {
 
     pub fn update_client(&self, client: &mut Client) -> Result<Vec<String>> {
         let headers = self.tracker.headers();
-        let mut notifications = client
+        let updates = client
             .scripthashes
             .par_iter_mut()
             .filter_map(|(scripthash, status)| -> Option<Result<Value>> {
@@ -213,8 +213,22 @@ impl Rpc {
                     Err(e) => Some(Err(e)),
                 }
             })
-            .collect::<Result<Vec<Value>>>()
-            .context("failed to update status")?;
+            .collect::<Vec<_>>();
+
+        // Drop over-limit entries only after the parallel iteration ends.
+        let mut notifications = Vec::with_capacity(updates.len());
+        for update in updates {
+            match update {
+                Ok(value) => notifications.push(value),
+                Err(err) => match err.downcast_ref::<LookupLimitExceeded>() {
+                    Some(limit) => {
+                        client.scripthashes.remove(&limit.scripthash);
+                        warn!("dropping subscription: {}", limit);
+                    }
+                    None => return Err(err.context("failed to update status")),
+                },
+            }
+        }
 
         if let Some(old_tip) = client.tip {
             let new_tip = headers.tip().unwrap();

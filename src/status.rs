@@ -447,6 +447,25 @@ fn filter_inputs(tx: &Transaction, outpoints: &HashSet<OutPoint>) -> Vec<OutPoin
         .collect()
 }
 
+#[derive(Debug)]
+pub(crate) struct LookupLimitExceeded {
+    pub(crate) scripthash: ScriptHash,
+    tx_count: usize,
+    limit: usize,
+}
+
+impl std::fmt::Display for LookupLimitExceeded {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "too many history transactions ({} > {}) for scripthash {}",
+            self.tx_count, self.limit, self.scripthash
+        )
+    }
+}
+
+impl std::error::Error for LookupLimitExceeded {}
+
 fn ensure_within_lookup_limit(
     tx_count: usize,
     limit: Option<usize>,
@@ -455,10 +474,11 @@ fn ensure_within_lookup_limit(
     if let Some(limit) = limit {
         ensure!(
             tx_count <= limit,
-            "too many history transactions ({} > {}) for scripthash {}",
-            tx_count,
-            limit,
-            scripthash
+            LookupLimitExceeded {
+                scripthash,
+                tx_count,
+                limit,
+            }
         );
     }
     Ok(())
@@ -510,6 +530,20 @@ mod tests {
         let scripthash = super::ScriptHash::new(&crate::bitcoin::ScriptBuf::new());
         assert!(super::ensure_within_lookup_limit(100, None, scripthash).is_ok());
         assert!(super::ensure_within_lookup_limit(10, Some(10), scripthash).is_ok());
-        assert!(super::ensure_within_lookup_limit(11, Some(10), scripthash).is_err());
+        let err = super::ensure_within_lookup_limit(11, Some(10), scripthash).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            format!(
+                "too many history transactions (11 > 10) for scripthash {}",
+                scripthash
+            )
+        );
+        let err = err.context("status update");
+        assert_eq!(
+            err.downcast_ref::<super::LookupLimitExceeded>()
+                .unwrap()
+                .scripthash,
+            scripthash
+        );
     }
 }
