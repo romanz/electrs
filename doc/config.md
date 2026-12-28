@@ -197,3 +197,35 @@ MemoryDenyWriteExecute=true
 [Install]
 WantedBy=multi-user.target
 ```
+
+#### Running with `ProtectHome=true`
+
+The example above runs the binary and stores the index under `/home`.
+Setting `ProtectHome=true` hides both paths from the service, along with the
+user's default config file and Bitcoin Core's default cookie file.
+
+To keep home directories inaccessible, install the binary at
+`/usr/local/bin/electrs` and add the following drop-in to the unit above
+as `/etc/systemd/system/electrs.service.d/override.conf`:
+
+```ini
+[Service]
+ProtectHome=true
+StateDirectory=electrs
+WorkingDirectory=/var/lib/electrs
+ExecStart=
+ExecStart=/usr/local/bin/electrs --skip-default-conf-files --cookie-file /run/bitcoind/.cookie --log-filters INFO --db-dir ./db --electrum-rpc-addr 127.0.0.1:50001
+```
+
+- systemd creates `/var/lib/electrs` for the service user. The relative
+  database path now points to `/var/lib/electrs/db`. To reuse an existing
+  index, stop electrs before moving the database directory and check ownership.
+  An empty directory starts a new index.
+- The empty `ExecStart=` clears the original command. The replacement skips
+  **all** default config files. To use a configuration file, add
+  `--conf /etc/electrs/config.toml` after `--skip-default-conf-files` and
+  check that its paths are accessible to the service.
+- Set Bitcoin Core's `rpccookiefile` to the same absolute path as
+  `--cookie-file`. The example assumes that bitcoind can write to
+  `/run/bitcoind` and both services run as `bitcoin`. Make sure the directory
+  exists each time bitcoind starts and keep the cookie private.
