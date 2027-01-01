@@ -65,7 +65,7 @@ fn serve() -> Result<()> {
     let metrics = Metrics::new(config.monitoring_addr)?;
 
     let (server_tx, server_rx) = unbounded();
-    if !config.disable_electrum_rpc {
+    if !config.disable_electrum_rpc && !config.sync_once {
         let listener = TcpListener::bind(config.electrum_rpc_addr)?;
         info!("serving Electrum RPC on {}", listener.local_addr()?);
         spawn("accept_loop", || accept_loop(listener, server_tx)); // detach accepting thread
