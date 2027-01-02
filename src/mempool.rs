@@ -21,7 +21,6 @@ pub(crate) struct Entry {
     pub tx: Transaction,
     pub fee: Amount,
     pub vsize: u64,
-    pub has_unconfirmed_inputs: bool,
 }
 
 /// Mempool current state
@@ -101,7 +100,6 @@ impl MempoolSyncUpdate {
                         tx,
                         vsize: entry.vsize,
                         fee: entry.fees.base,
-                        has_unconfirmed_inputs: !entry.depends.is_empty(),
                     })
                 })
                 .collect();
@@ -175,6 +173,13 @@ impl Mempool {
             .range(range)
             .map(|(_, txid)| self.get(txid).expect("missing spending mempool tx"))
             .collect()
+    }
+
+    /// Whether this transaction spends other mempool transactions. This may change while it is in
+    /// the mempool, when these are confirmed (or are not anymore, after a reorg).
+    pub(crate) fn has_unconfirmed_inputs(&self, entry: &Entry) -> bool {
+        let mut inputs = entry.tx.input.iter();
+        inputs.any(|txi| self.entries.contains_key(&txi.previous_output.txid))
     }
 
     /// Apply a [`MempoolSyncUpdate`] to the mempool state.

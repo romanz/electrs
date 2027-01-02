@@ -34,8 +34,6 @@ pub struct GetMempoolEntryResult {
     pub vsize: u64,
     /// Fee information
     pub fees: GetMempoolEntryResultFees,
-    /// Unconfirmed transactions used as inputs for this transaction
-    pub depends: Vec<bitcoin::Txid>,
 }
 
 #[derive(Deserialize)]
