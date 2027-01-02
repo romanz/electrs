@@ -300,7 +300,11 @@ impl ScriptHashStatus {
 
     /// Get funding and spending entries from new blocks.
     /// Also cache relevant transactions and their merkle proofs.
-    fn sync_confirmed(&mut self, index: &IndexedChain) -> Result<HashSet<OutPoint>> {
+    fn sync_confirmed(
+        &mut self,
+        index: &IndexedChain,
+        index_lookup_limit: Option<usize>,
+    ) -> Result<HashSet<OutPoint>> {
         let headers = index.headers();
         let mut latest_header = None;
         // Drop entries from stale blocks
@@ -320,6 +324,7 @@ impl ScriptHashStatus {
         }
         // Recompute all funded outpoints
         let mut outpoints = self.confirmed_outpoints();
+        let mut tx_count = self.confirmed_entries().count();
         // Process transactions in chronological order
         for location in index.locations_by_scripthash(&self.scripthash, latest_header)? {
             let tx_bytes = index.get_tx_bytes(&location)?;
@@ -331,6 +336,9 @@ impl ScriptHashStatus {
             if spent.is_empty() && outputs.is_empty() {
                 continue;
             }
+
+            tx_count += 1;
+            ensure_within_lookup_limit(tx_count, index_lookup_limit, self.scripthash)?;
 
             // Build new TxEntry and add new outpoints (for next transactions)
             let mut tx_entry = TxEntry::new(tx.compute_txid());
@@ -379,8 +387,13 @@ impl ScriptHashStatus {
 
     /// Sync with currently confirmed txs and mempool, downloading non-cached transactions via REST API.
     /// After a successful sync, script-hash status is updated.
-    pub(crate) fn sync(&mut self, index: &IndexedChain, mempool: &Mempool) -> Result<()> {
-        let outpoints = self.sync_confirmed(index)?;
+    pub(crate) fn sync(
+        &mut self,
+        index: &IndexedChain,
+        mempool: &Mempool,
+        index_lookup_limit: Option<usize>,
+    ) -> Result<()> {
+        let outpoints = self.sync_confirmed(index, index_lookup_limit)?;
         if !self.confirmed.is_empty() {
             debug!(
                 "{} transactions from {} blocks",
@@ -434,6 +447,23 @@ fn filter_inputs(tx: &Transaction, outpoints: &HashSet<OutPoint>) -> Vec<OutPoin
         .collect()
 }
 
+fn ensure_within_lookup_limit(
+    tx_count: usize,
+    limit: Option<usize>,
+    scripthash: ScriptHash,
+) -> Result<()> {
+    if let Some(limit) = limit {
+        ensure!(
+            tx_count <= limit,
+            "too many history transactions ({} > {}) for scripthash {}",
+            tx_count,
+            limit,
+            scripthash
+        );
+    }
+    Ok(())
+}
+
 // See https://electrum-protocol.readthedocs.io/en/latest/protocol-basics.html#status for details
 fn compute_status_hash(history: &[HistoryEntry]) -> Option<StatusHash> {
     if history.is_empty() {
@@ -473,5 +503,13 @@ mod tests {
             )),
             json!({"tx_hash": "5b75086dafeede555fc8f9a810d8b10df57c46f9f176ccc3dd8d2fa20edd685b", "height": 0, "fee": 123})
         );
+    }
+
+    #[test]
+    fn test_ensure_within_lookup_limit() {
+        let scripthash = super::ScriptHash::new(&crate::bitcoin::ScriptBuf::new());
+        assert!(super::ensure_within_lookup_limit(100, None, scripthash).is_ok());
+        assert!(super::ensure_within_lookup_limit(10, Some(10), scripthash).is_ok());
+        assert!(super::ensure_within_lookup_limit(11, Some(10), scripthash).is_err());
     }
 }
