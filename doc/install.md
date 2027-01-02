@@ -121,7 +121,7 @@ sudo apt install debootstrap
 Next, create working directory for a `buster` based system and set it up:
 ```
 mkdir debootstrap-buster
-sudo debootstrap buster debootstrap-buster http://deb.debian.org/debian/
+sudo debootstrap buster debootstrap-buster https://deb.debian.org/debian/
 ```
 (This takes a while to download.)
 

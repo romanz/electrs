@@ -1,3 +1,8 @@
+# 0.12.1 (Nov 11 2026)
+
+* Update `bindex` to allow TCP ports reuse.
+* Update dependencies (`bitcoin_slices`, `crossbeam-channel`, `jsonrpc`, `log`, `serde`).
+
 # 0.12.0 (Sep 13 2026)
 
 * Switch to `bindex`: requires Bitcoin Core 31+ and rebuilding the index.

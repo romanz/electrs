@@ -65,7 +65,7 @@ fn serve() -> Result<()> {
     let metrics = Metrics::new(config.monitoring_addr)?;
 
     let (server_tx, server_rx) = unbounded();
-    if !config.disable_electrum_rpc {
+    if !config.disable_electrum_rpc && !config.sync_once {
         let listener = TcpListener::bind(config.electrum_rpc_addr)?;
         info!("serving Electrum RPC on {}", listener.local_addr()?);
         spawn("accept_loop", || accept_loop(listener, server_tx)); // detach accepting thread
@@ -209,6 +209,9 @@ fn accept_loop(listener: TcpListener, server_tx: Sender<Event>) -> Result<()> {
         std::thread::sleep,
     );
     for (peer_id, stream) in incoming.enumerate() {
+        if let Err(e) = stream.set_nodelay(true) {
+            warn!("{}: failed to set TCP_NODELAY: {}", peer_id, e);
+        }
         let tx = server_tx.clone();
         spawn("recv_loop", move || {
             let result = recv_loop(peer_id, &stream, tx);

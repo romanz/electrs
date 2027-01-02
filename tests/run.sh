@@ -2,7 +2,7 @@
 set -euo pipefail
 
 rm -rf data/
-mkdir -p data/{bitcoin,electrum,electrs}
+mkdir -p data/{bitcoin,electrum,electrs,electrs-once}
 
 cleanup() {
   trap - SIGTERM SIGINT
@@ -17,12 +17,18 @@ cleanup() {
 trap cleanup SIGINT SIGTERM EXIT
 
 wait_for() {
-  CMD=$1
+  local cmd=$1 attempt result
   shift
-  TEST_ARGS=$*
-  for _ in `seq 0 9`; do
-    test "$($CMD | jq -c .)" $TEST_ARGS && break || sleep 2
+  for attempt in {1..10}; do
+    if (( attempt > 1 )); then
+      sleep 2
+    fi
+    if result=$($cmd | jq -c .) && test "$result" "$@"; then
+      return 0
+    fi
   done
+  echo "Timed out waiting for '$cmd' $* (last output: $result)" >&2
+  return 1
 }
 
 BTC="bitcoin-cli -regtest -datadir=data/bitcoin"
@@ -57,6 +63,14 @@ electrs \
 ELECTRS_PID=$!
 tail_log data/electrs/regtest-debug.log | grep -m1 "serving Electrum RPC"
 curl localhost:24224 -o metrics.txt
+
+echo "Testing --sync-once while the Electrum port is in use..."
+electrs \
+  --sync-once \
+  --db-dir=data/electrs-once \
+  --daemon-dir=data/bitcoin \
+  --network=regtest \
+  --monitoring-addr=127.0.0.1:0
 
 $ELECTRUM daemon --server localhost:60401:t -1 -vDEBUG 2> data/electrum/regtest-debug.log &
 ELECTRUM_PID=$!
