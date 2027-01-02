@@ -68,6 +68,16 @@ pub struct GetNetworkInfoResult {
 pub struct GetMempoolInfoResult {
     /// True if the mempool is fully loaded
     pub loaded: Option<bool>,
+    #[serde(rename = "mempoolminfee", with = "bitcoin::amount::serde::as_btc")]
+    pub mempool_min_fee: Amount,
+    #[serde(rename = "minrelaytxfee", with = "bitcoin::amount::serde::as_btc")]
+    pub min_relay_tx_fee: Amount,
+    #[serde(
+        rename = "incrementalrelayfee",
+        default,
+        with = "bitcoin::amount::serde::as_btc::opt"
+    )]
+    pub incremental_relay_fee: Option<Amount>,
 }
 
 fn read_cookie(path: &Path) -> Result<(String, String)> {
