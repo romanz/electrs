@@ -200,9 +200,15 @@ fn handle_peer_events(
     }
 }
 
+mod accept;
+
 fn accept_loop(listener: TcpListener, server_tx: Sender<Event>) -> Result<()> {
-    for (peer_id, conn) in listener.incoming().enumerate() {
-        let stream = conn.context("failed to accept")?;
+    let incoming = accept::retry_accept(
+        listener.incoming(),
+        |error| warn!("failed to accept: {}; retrying in 1s", error),
+        std::thread::sleep,
+    );
+    for (peer_id, stream) in incoming.enumerate() {
         if let Err(e) = stream.set_nodelay(true) {
             warn!("{}: failed to set TCP_NODELAY: {}", peer_id, e);
         }
