@@ -291,10 +291,10 @@ impl ScriptHashStatus {
             .iter()
             .filter_map(|e| mempool.get(&e.txid))
             .collect::<Vec<_>>();
-        entries.sort_by_key(|e| (e.has_unconfirmed_inputs, e.txid));
+        entries.sort_by_cached_key(|e| (mempool.has_unconfirmed_inputs(e), e.txid));
         entries
             .into_iter()
-            .map(|e| HistoryEntry::unconfirmed(e.txid, e.has_unconfirmed_inputs, e.fee))
+            .map(|e| HistoryEntry::unconfirmed(e.txid, mempool.has_unconfirmed_inputs(e), e.fee))
             .collect()
     }
 
